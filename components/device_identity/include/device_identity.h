@@ -2,6 +2,10 @@
 // device_identity.h — unique per-device identity derived from the eFuse MAC.
 // All strings are computed once, on first call, and remain valid forever.
 //
+// Contract: the first call must complete before concurrent callers exist
+// (lazy init is not thread-safe). Call any getter once early in app_main —
+// e.g. a boot self-check log line — before starting other tasks.
+//
 #pragma once
 
 /* "<Prefix>-XXXX" where XXXX = last two STA-MAC bytes in uppercase hex,

@@ -4,6 +4,8 @@
 #include <stdio.h>
 
 #include "esp_mac.h"
+#include "esp_err.h"
+#include "esp_log.h"
 
 static char s_name[32];
 static char s_hostname[32];
@@ -14,7 +16,9 @@ static void ensure_init(void)
     if (s_serial[0] != '\0') return;
 
     uint8_t mac[6] = {0};
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    esp_err_t err = esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    if (err != ESP_OK)
+        ESP_LOGE("device_identity", "esp_read_mac failed: %s", esp_err_to_name(err));
 
     snprintf(s_serial, sizeof(s_serial), "%02X%02X%02X%02X%02X%02X",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
