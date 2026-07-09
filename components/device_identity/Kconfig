@@ -1,0 +1,11 @@
+menu "Device Identity"
+
+    config DEVICE_IDENTITY_PREFIX
+        string "Device name prefix"
+        default "Device"
+        help
+            Prefix for the MAC-derived device name, e.g. "Cam" yields
+            "Cam-132C" (last two STA-MAC bytes in hex). Used as the HomeKit
+            accessory name, mDNS identity, and BLE provisioning name.
+
+endmenu

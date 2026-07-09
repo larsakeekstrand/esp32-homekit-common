@@ -1,0 +1,4 @@
+idf_component_register(
+    SRCS "device_identity.c"
+    INCLUDE_DIRS "include"
+    PRIV_REQUIRES esp_hw_support)
