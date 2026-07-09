@@ -44,11 +44,21 @@ static void event_handler(void *arg, esp_event_base_t base,
                      (const char *)cfg->ssid);
             break;
         }
-        case NETWORK_PROV_WIFI_CRED_FAIL:
-            /* Bad password or AP not found; the BLE client is told and
-             * may send corrected credentials without a reboot. */
-            ESP_LOGW(TAG, "provisioning attempt failed - client may retry");
+        case NETWORK_PROV_WIFI_CRED_FAIL: {
+            /* Bad password or AP not found; the manager already persisted
+             * the failing creds to flash and latched its state machine to
+             * FAIL, which would otherwise reject every subsequent attempt
+             * (and, on power cycle, boot "provisioned" with bad creds into
+             * a WiFi retry loop with BLE closed). Reset the state machine
+             * so the persisted creds are cleared and the client can retry. */
+            ESP_LOGW(TAG, "provisioning attempt failed - resetting state so client may retry");
+            esp_err_t reset_err = network_prov_mgr_reset_wifi_sm_state_on_failure();
+            if (reset_err != ESP_OK) {
+                ESP_LOGE(TAG, "failed to reset provisioning state machine: %s",
+                         esp_err_to_name(reset_err));
+            }
             break;
+        }
         case NETWORK_PROV_WIFI_CRED_SUCCESS:
             ESP_LOGI(TAG, "provisioning succeeded");
             break;
@@ -126,6 +136,9 @@ esp_err_t net_provision_start(net_provision_legacy_creds_cb legacy_cb)
         /* Frees BLE controller memory when provisioning ends or the manager
          * deinits — on already-provisioned boots BLE never even starts. */
         .scheme_event_handler = NETWORK_PROV_SCHEME_BLE_EVENT_HANDLER_FREE_BTDM,
+        /* Tolerate transient AP hiccups; after 3 failed connects the manager
+         * fires CRED_FAIL and we reset its state so the client can retry. */
+        .network_prov_wifi_conn_cfg = { .wifi_conn_attempts = 3 },
     };
     ESP_ERROR_CHECK(network_prov_mgr_init(pcfg));
 
