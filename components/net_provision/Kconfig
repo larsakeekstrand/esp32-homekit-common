@@ -1,0 +1,23 @@
+menu "Network Provisioning"
+
+    config NET_PROVISION_POP
+        string "BLE provisioning proof-of-possession"
+        default "abcd1234"
+        help
+            Shared secret the provisioning client must present (Security1).
+            Set a real value per project; anyone within BLE range who knows
+            it can provision the device.
+
+    config NET_PROVISION_DEV_WIFI_SSID
+        string "Dev WiFi SSID (bench flashing only)"
+        default ""
+        help
+            If non-empty and the device is unprovisioned at boot, these
+            credentials are seeded into the WiFi driver store, skipping BLE
+            provisioning. Leave empty for release builds.
+
+    config NET_PROVISION_DEV_WIFI_PASSWORD
+        string "Dev WiFi password"
+        default ""
+
+endmenu
