@@ -12,9 +12,10 @@ menu "Network Provisioning"
         string "Dev WiFi SSID (bench flashing only)"
         default ""
         help
-            If non-empty and the device is unprovisioned at boot, these
-            credentials are seeded into the WiFi driver store, skipping BLE
-            provisioning. Leave empty for release builds.
+            If non-empty, these credentials are seeded into the WiFi driver
+            store on every boot, overriding whatever is stored and skipping
+            BLE provisioning. Doubles as bench recovery when bad credentials
+            were persisted. Leave empty for release builds.
 
     config NET_PROVISION_DEV_WIFI_PASSWORD
         string "Dev WiFi password"

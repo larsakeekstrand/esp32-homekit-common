@@ -21,12 +21,21 @@ static const char *TAG = "net_provision";
 #define GOT_IP_BIT BIT0
 static EventGroupHandle_t s_evt;
 
+/* True while a BLE provisioning session is active. The provisioning manager
+ * owns connection retries in that phase: if our retry-forever handler called
+ * esp_wifi_connect() on every disconnect, the driver would sit in
+ * "connecting" permanently and the manager's state-machine reset
+ * (esp_wifi_set_config) would fail with ESP_ERR_WIFI_STATE, leaving failed
+ * credentials latched (verified on hardware). */
+static volatile bool s_provisioning;
+
 static void event_handler(void *arg, esp_event_base_t base,
                           int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
+        if (!s_provisioning) esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (s_provisioning) return;   /* manager owns retries during provisioning */
         ESP_LOGW(TAG, "WiFi disconnected, retrying");
         esp_wifi_connect();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
@@ -63,6 +72,7 @@ static void event_handler(void *arg, esp_event_base_t base,
             ESP_LOGI(TAG, "provisioning succeeded");
             break;
         case NETWORK_PROV_END:
+            s_provisioning = false;   /* normal retry-forever policy resumes */
             ESP_LOGI(TAG, "provisioning ended");
             break;
         default:
@@ -143,15 +153,18 @@ esp_err_t net_provision_start(net_provision_legacy_creds_cb legacy_cb)
     ESP_ERROR_CHECK(network_prov_mgr_init(pcfg));
 
     bool provisioned = false;
-    ESP_ERROR_CHECK(network_prov_mgr_is_wifi_provisioned(&provisioned));
-
-    if (!provisioned && strlen(CONFIG_NET_PROVISION_DEV_WIFI_SSID) > 0) {
+    if (strlen(CONFIG_NET_PROVISION_DEV_WIFI_SSID) > 0) {
+        /* Compiled-in dev creds always win (mirrors the pre-provisioning
+         * firmware's behavior) — this is also the bench recovery path when
+         * the driver store holds bad credentials. Empty in release builds. */
         ESP_LOGI(TAG, "seeding dev credentials for '%s'",
                  CONFIG_NET_PROVISION_DEV_WIFI_SSID);
         ESP_ERROR_CHECK(net_provision_set_credentials(
             CONFIG_NET_PROVISION_DEV_WIFI_SSID,
             CONFIG_NET_PROVISION_DEV_WIFI_PASSWORD));
         provisioned = true;
+    } else {
+        ESP_ERROR_CHECK(network_prov_mgr_is_wifi_provisioned(&provisioned));
     }
 
     if (!provisioned && legacy_cb != NULL) {
@@ -172,10 +185,12 @@ esp_err_t net_provision_start(net_provision_legacy_creds_cb legacy_cb)
     } else {
         const char *name = device_identity_name();
         log_provisioning_instructions(name);
+        s_provisioning = true;   /* suspend our retry policy; manager owns it */
         ESP_ERROR_CHECK(network_prov_mgr_start_provisioning(
             NETWORK_PROV_SECURITY_1, CONFIG_NET_PROVISION_POP, name, NULL));
         network_prov_mgr_wait();
         network_prov_mgr_deinit();   /* provisioning done; free BLE memory */
+        s_provisioning = false;      /* belt-and-braces; NETWORK_PROV_END also clears */
     }
 
     xEventGroupWaitBits(s_evt, GOT_IP_BIT, pdFALSE, pdTRUE, portMAX_DELAY);
