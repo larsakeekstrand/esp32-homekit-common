@@ -126,8 +126,12 @@ esp_err_t net_provision_start(net_provision_legacy_creds_cb legacy_cb)
 {
     s_evt = xEventGroupCreate();
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    esp_err_t err = esp_event_loop_create_default();
+    /* The app may have initialized netif and/or the default event loop
+     * already (e.g. because its HAP stack starts before WiFi); tolerate
+     * ESP_ERR_INVALID_STATE on both. */
+    esp_err_t err = esp_netif_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+    err = esp_event_loop_create_default();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
     esp_netif_create_default_wifi_sta();
 
